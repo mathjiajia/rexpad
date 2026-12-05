@@ -3,26 +3,28 @@
 #import <AppKit/AppKit.h>
 #include <string.h>
 
-// Return file paths and PostScript names so Go can select a face in a TTC.
-char *rexFontFiles(int bold) {
-    @autoreleasepool {
-        NSDictionary *prefs = [[NSUserDefaults standardUserDefaults]
-            persistentDomainForName:@"com.superlogical.rex"];
-        NSMutableArray *names = [NSMutableArray array];
-        NSString *primary = prefs[@"Workspace.terminalFontName"];
-        if (primary.length) [names addObject:primary];
-        [names addObjectsFromArray:prefs[@"Workspace.terminalFallbackFontNames"] ?: @[]];
+static void addFile(NSMutableData *out, NSString *weight, NSFont *font) {
+    NSURL *url = [font.fontDescriptor objectForKey:(NSString *)kCTFontURLAttribute];
+    if (!url.path) return;
+    for (NSString *field in @[weight, url.path, font.fontName]) {
+        const char *s = field.UTF8String;
+        [out appendBytes:s length:strlen(s) + 1]; // with its NUL
+    }
+}
 
-        NSMutableArray *files = [NSMutableArray array];
-        for (NSString *name in names) {
+// Return the weight ("r" or "b"), file, and PostScript name of each font in
+// names (one per line), each NUL-terminated, so Go can select a face in a TTC.
+char *rexFontFiles(const char *names, size_t *len) {
+    @autoreleasepool {
+        NSMutableData *out = [NSMutableData data];
+        for (NSString *name in [@(names) componentsSeparatedByString:@"\n"]) {
             NSFont *font = [NSFont fontWithName:name size:14];
             if (!font) continue;
-            if (bold) font = [[NSFontManager sharedFontManager]
-                convertFont:font toHaveTrait:NSBoldFontMask] ?: font;
-            NSURL *url = [font.fontDescriptor objectForKey:(NSString *)kCTFontURLAttribute];
-            if (url.path) [files addObject:@{@"path":url.path, @"name":font.fontName}];
+            addFile(out, @"r", font);
+            addFile(out, @"b", [[NSFontManager sharedFontManager]
+                convertFont:font toHaveTrait:NSBoldFontMask] ?: font);
         }
-        NSData *json = [NSJSONSerialization dataWithJSONObject:files options:0 error:NULL];
-        return json ? strndup(json.bytes, json.length) : NULL;
+        *len = out.length;
+        return out.length ? memcpy(malloc(out.length), out.bytes, out.length) : NULL;
     }
 }

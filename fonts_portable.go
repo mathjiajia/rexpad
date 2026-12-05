@@ -2,4 +2,4 @@
 
 package main
 
-func rexFonts(bold bool) []fontFile { return nil }
+func rexFonts() (regular, bold []fontFile) { return nil, nil }

@@ -31,7 +31,9 @@ what's left at a glance, without scrolling back through the transcript.
 - Go 1.27 or later to build it.
 - On macOS, builds with cgo use the font and fallback families configured in
   Rex. Missing glyphs are looked up in the configured families in order. The
-  font-file overrides below still take precedence.
+  font-file overrides below still take precedence. Which files those families
+  are is cached in `~/Library/Caches/rexpad` until Rex's font settings or your
+  font folders change.
 
 ## Install
 

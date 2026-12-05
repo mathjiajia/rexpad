@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"slices"
 	"sync"
 
 	"golang.org/x/image/font"
@@ -94,16 +95,18 @@ func (file fontFile) parse(data []byte) *opentype.Font {
 	return nil
 }
 
-// loadFont returns every font that loads from $env and configured, in order:
-// faces fall back through them for missing glyphs. With none, it returns the
-// first candidate that loads, else fallback.
-func loadFont(env string, configured []fontFile, candidates []string, fallback []byte) ([]*opentype.Font, error) {
+// loadFont returns the font in $env and every one of configured that opened,
+// in order: faces fall back through them for missing glyphs. With none, it
+// returns the first candidate that loads, else fallback.
+func loadFont(env string, configured []fontFile, opened map[fontFile]*opentype.Font, candidates []string, fallback []byte) ([]*opentype.Font, error) {
 	var fonts []*opentype.Font
 	if path := os.Getenv(env); path != "" {
-		configured = append([]fontFile{{Path: path}}, configured...)
+		if f := (fontFile{Path: path}).open(); f != nil {
+			fonts = append(fonts, f)
+		}
 	}
 	for _, file := range configured {
-		if f := file.open(); f != nil {
+		if f := opened[file]; f != nil {
 			fonts = append(fonts, f)
 		}
 	}
@@ -120,15 +123,39 @@ func loadFont(env string, configured []fontFile, candidates []string, fallback [
 }
 
 func loadFonts() (*fontSet, error) {
-	regular, err := loadFont("REXPAD_FONT", rexFonts(false), regularCandidates, goregular.TTF)
+	rexRegular, rexBold := rexFonts()
+	opened := openAll(slices.Concat(rexRegular, rexBold))
+	regular, err := loadFont("REXPAD_FONT", rexRegular, opened, regularCandidates, goregular.TTF)
 	if err != nil {
 		return nil, fmt.Errorf("load regular font: %w", err)
 	}
-	bold, err := loadFont("REXPAD_FONT_BOLD", rexFonts(true), boldCandidates, gobold.TTF)
+	bold, err := loadFont("REXPAD_FONT_BOLD", rexBold, opened, boldCandidates, gobold.TTF)
 	if err != nil {
 		return nil, fmt.Errorf("load bold font: %w", err)
 	}
 	return &fontSet{regular: regular, bold: bold, faces: map[faceKey]font.Face{}}, nil
+}
+
+// openAll opens files in parallel, each once (a fallback font without a bold
+// is in both lists): parsing them is most of loading cached fonts.
+func openAll(files []fontFile) map[fontFile]*opentype.Font {
+	var distinct []fontFile
+	for _, file := range files {
+		if !slices.Contains(distinct, file) {
+			distinct = append(distinct, file)
+		}
+	}
+	fonts := make([]*opentype.Font, len(distinct))
+	var wg sync.WaitGroup
+	for i, file := range distinct {
+		wg.Go(func() { fonts[i] = file.open() })
+	}
+	wg.Wait()
+	opened := make(map[fontFile]*opentype.Font, len(distinct))
+	for i, file := range distinct {
+		opened[file] = fonts[i]
+	}
+	return opened
 }
 
 // face returns a face at size device pixels.
