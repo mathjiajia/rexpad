@@ -14,7 +14,7 @@ what's left at a glance, without scrolling back through the transcript.
 </p>
 
 - **Drawn, not printed.** The list is a real image sent with the kitty
-  graphics protocol: SF Pro text, progress rings, and checkboxes, rendered at
+  graphics protocol: text, progress rings, and checkboxes, rendered at
   your display's pixel density.
 - **Follows your theme.** Colors come from the Rex theme you're using and
   update when you switch themes.
@@ -29,10 +29,9 @@ what's left at a glance, without scrolling back through the transcript.
   any terminal that supports the kitty graphics protocol, but opening the pane
   automatically needs Rex.
 - Go 1.27 or later to build it.
-- For the exact look on macOS, the static **SF Pro** fonts from
-  [developer.apple.com/fonts](https://developer.apple.com/fonts/). The system's
-  built-in SF can't be loaded by the renderer. Without them rexpad uses Inter
-  if installed, then Go's bundled fonts.
+- On macOS, builds with cgo use the font and fallback families configured in
+  Rex. Missing glyphs are looked up in the configured families in order. The
+  font-file overrides below still take precedence.
 
 ## Install
 
@@ -205,7 +204,7 @@ Agent skill
 | `--theme` | `terminal` | `terminal` follows the Rex theme; `light` and `dark` use fixed palettes. |
 | `--ratio PCT` | `30` | The pane's share of the split. |
 | `--scale N` (`view`, `render`), `$REXPAD_SCALE` | from the cell size | Device pixels per point. |
-| `$REXPAD_FONT`, `$REXPAD_FONT_BOLD` | SF Pro Text | Paths to other font files. |
+| `$REXPAD_FONT`, `$REXPAD_FONT_BOLD` | Rex terminal font on macOS when configured, otherwise platform candidates | Paths to regular and bold font files. |
 | `$XDG_STATE_HOME` | `~/.local/state` | Lists are stored in `rexpad/` under it. |
 
 Rex starts the viewer pane in its own environment, not in your shell's. So

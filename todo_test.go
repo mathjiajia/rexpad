@@ -1019,12 +1019,14 @@ func TestRingHidesUntilProgressStarts(t *testing.T) {
 		return -1
 	}
 	none := r.Render(l, 300, 100, 0)
-	if ringAt(none) != lightPalette.bg {
+	// The title occupies the ring area when progress is zero. Its glyphs
+	// may cover this pixel depending on the terminal font.
+	if ringAt(none) == lightPalette.accent {
 		t.Error("a group with nothing done drew its ring")
 	}
 	l.Groups[0].Items[0].Status = StatusDone
 	done := r.Render(l, 300, 100, 0)
-	if ringAt(done) == lightPalette.bg {
+	if ringAt(done) != lightPalette.accent {
 		t.Error("no ring once something's done")
 	}
 	if a, b := leftInk(none), leftInk(done); a < 0 || b <= a+20 {

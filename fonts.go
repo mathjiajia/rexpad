@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"os"
 	"sync"
 
@@ -9,6 +10,9 @@ import (
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
+	"golang.org/x/sys/unix"
 )
 
 // The design uses SF Pro Text. macOS ships it as a variable font that
@@ -33,7 +37,7 @@ var (
 )
 
 type fontSet struct {
-	regular, bold *opentype.Font
+	regular, bold []*opentype.Font
 	mu            sync.Mutex
 	faces         map[faceKey]font.Face
 }
@@ -43,28 +47,84 @@ type faceKey struct {
 	size float64
 }
 
-func loadFont(env string, candidates []string, fallback []byte) (*opentype.Font, error) {
-	if p := os.Getenv(env); p != "" {
-		candidates = append([]string{p}, candidates...)
+type fontFile struct{ Path, Name string }
+
+// open maps the file rather than reading it: fallback fonts can be large
+// (PingFang.ttc is 78 MB), and only the tables and glyphs in use get paged
+// in. A collection yields its face named file.Name.
+func (file fontFile) open() *opentype.Font {
+	fd, err := os.Open(file.Path)
+	if err != nil {
+		return nil
 	}
-	for _, p := range candidates {
-		data, err := os.ReadFile(p)
+	defer fd.Close()
+	info, err := fd.Stat()
+	if err != nil {
+		return nil
+	}
+	data, err := unix.Mmap(int(fd.Fd()), 0, int(info.Size()), unix.PROT_READ, unix.MAP_SHARED)
+	if err != nil {
+		return nil
+	}
+	if f := file.parse(data); f != nil {
+		return f
+	}
+	unix.Munmap(data)
+	return nil
+}
+
+func (file fontFile) parse(data []byte) *opentype.Font {
+	if f, err := opentype.Parse(data); err == nil {
+		return f
+	}
+	collection, err := opentype.ParseCollection(data)
+	if err != nil {
+		return nil
+	}
+	for i := 0; i < collection.NumFonts(); i++ {
+		f, err := collection.Font(i)
 		if err != nil {
 			continue
 		}
-		if f, err := opentype.Parse(data); err == nil {
-			return f, nil
+		name, _ := f.Name(nil, sfnt.NameIDPostScript)
+		if name == file.Name {
+			return f
 		}
 	}
-	return opentype.Parse(fallback)
+	return nil
+}
+
+// loadFont returns every font that loads from $env and configured, in order:
+// faces fall back through them for missing glyphs. With none, it returns the
+// first candidate that loads, else fallback.
+func loadFont(env string, configured []fontFile, candidates []string, fallback []byte) ([]*opentype.Font, error) {
+	var fonts []*opentype.Font
+	if path := os.Getenv(env); path != "" {
+		configured = append([]fontFile{{Path: path}}, configured...)
+	}
+	for _, file := range configured {
+		if f := file.open(); f != nil {
+			fonts = append(fonts, f)
+		}
+	}
+	if len(fonts) > 0 {
+		return fonts, nil
+	}
+	for _, path := range candidates {
+		if f := (fontFile{Path: path}).open(); f != nil {
+			return []*opentype.Font{f}, nil
+		}
+	}
+	f, err := opentype.Parse(fallback)
+	return []*opentype.Font{f}, err
 }
 
 func loadFonts() (*fontSet, error) {
-	regular, err := loadFont("REXPAD_FONT", regularCandidates, goregular.TTF)
+	regular, err := loadFont("REXPAD_FONT", rexFonts(false), regularCandidates, goregular.TTF)
 	if err != nil {
 		return nil, fmt.Errorf("load regular font: %w", err)
 	}
-	bold, err := loadFont("REXPAD_FONT_BOLD", boldCandidates, gobold.TTF)
+	bold, err := loadFont("REXPAD_FONT_BOLD", rexFonts(true), boldCandidates, gobold.TTF)
 	if err != nil {
 		return nil, fmt.Errorf("load bold font: %w", err)
 	}
@@ -83,10 +143,49 @@ func (fs *fontSet) face(bold bool, size float64) font.Face {
 	if bold {
 		src = fs.bold
 	}
-	f, err := opentype.NewFace(src, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
-	if err != nil {
-		panic(err)
+	var faces []font.Face
+	for _, srcFont := range src {
+		face, err := opentype.NewFace(srcFont, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
+		if err != nil {
+			panic(err)
+		}
+		faces = append(faces, face)
+	}
+	f := faces[0]
+	if len(faces) > 1 {
+		f = &fallbackFace{Face: f, faces: faces}
 	}
 	fs.faces[k] = f
 	return f
+}
+
+type fallbackFace struct {
+	font.Face
+	faces []font.Face
+}
+
+func (f *fallbackFace) forRune(r rune) font.Face {
+	for _, face := range f.faces {
+		if _, ok := face.GlyphAdvance(r); ok {
+			return face
+		}
+	}
+	return f.Face
+}
+
+func (f *fallbackFace) Glyph(dot fixed.Point26_6, r rune) (image.Rectangle, image.Image, image.Point, fixed.Int26_6, bool) {
+	return f.forRune(r).Glyph(dot, r)
+}
+func (f *fallbackFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
+	return f.forRune(r).GlyphAdvance(r)
+}
+func (f *fallbackFace) GlyphBounds(r rune) (fixed.Rectangle26_6, fixed.Int26_6, bool) {
+	return f.forRune(r).GlyphBounds(r)
+}
+func (f *fallbackFace) Kern(a, b rune) fixed.Int26_6 {
+	face := f.forRune(a)
+	if face != f.forRune(b) {
+		return 0
+	}
+	return face.Kern(a, b)
 }
