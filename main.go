@@ -340,13 +340,7 @@ func run(args []string) error {
 				}
 			}
 			if !*also {
-				for gi := range l.Groups {
-					for ii := range l.Groups[gi].Items {
-						if it := &l.Groups[gi].Items[ii]; it.Status == StatusActive {
-							it.Status = StatusPending
-						}
-					}
-				}
+				l.restatus(StatusActive, StatusPending)
 			}
 			for _, n := range ns {
 				l.find(n).Status = StatusActive
@@ -359,26 +353,14 @@ func run(args []string) error {
 			return setStatus(args, StatusDone)
 		}
 		return mutate(func(l *List) error {
-			for gi := range l.Groups {
-				for ii := range l.Groups[gi].Items {
-					if it := &l.Groups[gi].Items[ii]; it.Status == StatusActive {
-						it.Status = StatusDone
-					}
-				}
-			}
+			l.restatus(StatusActive, StatusDone)
 			return nil
 		})
 
 	case "next":
 		var started *Item
 		err := mutate(func(l *List) error {
-			for gi := range l.Groups {
-				for ii := range l.Groups[gi].Items {
-					if it := &l.Groups[gi].Items[ii]; it.Status == StatusActive {
-						it.Status = StatusDone
-					}
-				}
-			}
+			l.restatus(StatusActive, StatusDone)
 			for gi := range l.Groups {
 				for ii := range l.Groups[gi].Items {
 					if it := &l.Groups[gi].Items[ii]; it.Status == StatusPending && started == nil {

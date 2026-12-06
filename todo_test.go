@@ -283,9 +283,7 @@ func TestPickScale(t *testing.T) {
 func TestKittyPlacementPinsCellsAndCrops(t *testing.T) {
 	var b strings.Builder
 	w := bufio.NewWriter(&b)
-	if err := kittyUpload(w, image.NewRGBA(image.Rect(0, 0, 4, 4)), 7); err != nil {
-		t.Fatal(err)
-	}
+	kittyUpload(w, image.NewRGBA(image.Rect(0, 0, 4, 4)), 7)
 	kittyPlace(w, 7, 120, 640, 1302, 42, 19)
 	w.Flush()
 	got := b.String()

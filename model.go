@@ -195,6 +195,17 @@ func (l *List) remove(id int) bool {
 	return false
 }
 
+// restatus sets every item whose status is from to to.
+func (l *List) restatus(from, to Status) {
+	for gi := range l.Groups {
+		for ii := range l.Groups[gi].Items {
+			if it := &l.Groups[gi].Items[ii]; it.Status == from {
+				it.Status = to
+			}
+		}
+	}
+}
+
 // group finds a group by case-insensitive title prefix, or by 1-based index.
 func (l *List) group(ref string) *Group {
 	if n, err := strconv.Atoi(ref); err == nil && n >= 1 && n <= len(l.Groups) {

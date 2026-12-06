@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -195,20 +196,14 @@ func (r *renderer) tint(a float64) color.RGBA {
 	return mix(r.pal.accent, r.pal.bg, 1-a)
 }
 
-func reversed(pts [][2]float64) [][2]float64 {
-	out := make([][2]float64, len(pts))
-	for i, p := range pts {
-		out[len(pts)-1-i] = p
-	}
-	return out
-}
-
 // fillRing fills outer with inner cut out of it: the inner contour runs the
-// other way round, which makes a hole, so nothing paints the background.
+// other way round, which makes a hole, so nothing paints the background. It
+// reverses inner.
 func (r *renderer) fillRing(img *image.RGBA, outer, inner [][2]float64, col color.RGBA) {
+	slices.Reverse(inner)
 	p := r.path(img)
 	p.poly(outer)
-	p.poly(reversed(inner))
+	p.poly(inner)
 	p.fill(col)
 }
 
@@ -535,13 +530,16 @@ func (r *renderer) fit(s string, bold bool, maxW float64) (shown string, kept in
 	for len(s) > 0 {
 		_, size := utf8.DecodeLastRuneInString(s)
 		s = s[:len(s)-size]
-		if r.measure(face, trimRight(s)+ell, track) <= maxW*r.scale {
+		if r.measure(face, strings.TrimRight(s, cutTrim)+ell, track) <= maxW*r.scale {
 			break
 		}
 	}
-	s = trimRight(s)
+	s = strings.TrimRight(s, cutTrim)
 	return s + ell, len(s), true
 }
+
+// cutTrim is what a cut line drops before its ellipsis.
+const cutTrim = " ,.;:-"
 
 // textWidth is how wide fit's text is drawn, in points.
 func (r *renderer) textWidth(s string, bold bool, maxW float64) float64 {
@@ -561,17 +559,6 @@ func (r *renderer) measure(face font.Face, s string, track float64) float64 {
 		prev = c
 	}
 	return float64(w) / 64
-}
-
-func trimRight(s string) string {
-	for len(s) > 0 {
-		c, size := utf8.DecodeLastRuneInString(s)
-		if c != ' ' && c != ',' && c != '.' && c != ';' && c != ':' && c != '-' {
-			break
-		}
-		s = s[:len(s)-size]
-	}
-	return s
 }
 
 // --- shapes -------------------------------------------------------------
@@ -672,9 +659,7 @@ func (r *renderer) outline(img *image.RGBA, left, right, cy, extra, grow, alpha 
 	x0, y0 := left-activeInset-grow, cy-itemPitch/2+2-grow
 	x1, y1 := right+activeInset+grow, cy+itemPitch/2-2+extra+grow
 	inner := roundRect(x0+w, y0+w, x1-w, y1-w, 6+grow-w)
-	for i, j := 0, len(inner)-1; i < j; i, j = i+1, j-1 {
-		inner[i], inner[j] = inner[j], inner[i] // the other way round makes a hole
-	}
+	slices.Reverse(inner) // the other way round makes a hole
 	p := r.path(img)
 	p.poly(roundRect(x0, y0, x1, y1, 6+grow))
 	p.poly(inner)

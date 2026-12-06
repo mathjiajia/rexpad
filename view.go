@@ -55,9 +55,8 @@ func pickScale(flag float64, ws winSize) float64 {
 }
 
 // kittyUpload transmits img as image id without placing it.
-func kittyUpload(w *bufio.Writer, img *image.RGBA, id int) error {
+func kittyUpload(w *bufio.Writer, img *image.RGBA, id int) {
 	kittyUploadEncoded(w, encodeImage(img), id)
-	return nil
 }
 
 // kittyPlace shows the w x h pixel window of image id starting at row y,
@@ -216,6 +215,21 @@ func easeToward(shown, target float64, dt time.Duration, scale float64) float64 
 	return shown
 }
 
+// retarget points cur at to: a key new to cur starts where it belongs, and
+// one gone from to is dropped. It reports whether any key still has to move.
+func retarget[K comparable](cur, to map[K]float64) bool {
+	for k, v := range to {
+		if _, ok := cur[k]; !ok {
+			cur[k] = v
+		}
+	}
+	maps.DeleteFunc(cur, func(k K, _ float64) bool {
+		_, ok := to[k]
+		return !ok
+	})
+	return !maps.Equal(cur, to)
+}
+
 // activeID is the first active item's ID, or 0.
 func activeID(l *List) int {
 	for _, g := range l.Groups {
@@ -352,12 +366,12 @@ func runView(name string, opt viewOptions) error {
 		strips     stripSet // mid-fold frames, sent a band at a time
 		// Each group's ring grows in (icons eases toward iconsTo) when
 		// progress starts, and the title slides over to make room.
-		icons, iconsTo map[string]float64
+		icons, iconsTo = map[string]float64{}, map[string]float64{}
 		// Each active item slides its text over for the working dots
 		// (spins eases toward spinsTo). The dots themselves animate as
 		// their own small images above the list (dotIDs), redrawn at
 		// dotsFPS, so the list doesn't have to be.
-		spins, spinsTo map[int]float64
+		spins, spinsTo = map[int]float64{}, map[int]float64{}
 		dotsEpoch      = time.Now()
 		dotIDs         []int
 		dotsKey        string
@@ -523,23 +537,6 @@ func runView(name string, opt viewOptions) error {
 				iconsTo[k] = 1
 			}
 		}
-		if icons == nil {
-			icons = map[string]float64{}
-		}
-		for k, v := range iconsTo {
-			if _, ok := icons[k]; !ok {
-				icons[k] = v
-			}
-		}
-		for k := range icons {
-			if _, ok := iconsTo[k]; !ok {
-				delete(icons, k) // the group is gone
-			}
-		}
-		iconsMoving := !maps.Equal(icons, iconsTo)
-		if iconsMoving {
-			startAnim()
-		}
 		spinsTo = map[int]float64{}
 		for _, g := range list.Groups {
 			for _, it := range g.Items {
@@ -549,21 +546,8 @@ func runView(name string, opt viewOptions) error {
 				}
 			}
 		}
-		if spins == nil {
-			spins = map[int]float64{}
-		}
-		for id, v := range spinsTo {
-			if _, ok := spins[id]; !ok {
-				spins[id] = v // new items start where they belong
-			}
-		}
-		for id := range spins {
-			if _, ok := spinsTo[id]; !ok {
-				delete(spins, id)
-			}
-		}
-		spinsMoving := !maps.Equal(spins, spinsTo)
-		if spinsMoving {
+		iconsMoving, spinsMoving := retarget(icons, iconsTo), retarget(spins, spinsTo)
+		if iconsMoving || spinsMoving {
 			startAnim()
 		}
 		emptyTo = 0
@@ -662,9 +646,7 @@ func runView(name string, opt viewOptions) error {
 				img := newRenderer().Render(list, widthPx, height, float64(top)/scale)
 				next := sheet{id: imgID, top: top, height: height, gen: geoGen, valid: true}
 				imgID++
-				if err := kittyUpload(w, img, next.id); err != nil {
-					return
-				}
+				kittyUpload(w, img, next.id)
 				if cur.valid {
 					replaced = cur.id
 				}
@@ -822,13 +804,12 @@ func runView(name string, opt viewOptions) error {
 			img, end := r.findBar(&find, widthPx, barPx, cy, float64(col0*cellW)/scale)
 			next := sheet{id: imgID, height: barPx, valid: true}
 			imgID++
-			if err := kittyUpload(w, img, next.id); err == nil {
-				guarded(false, func() { kittyPlaceAt(w, rows+1, next.id, 0, widthPx, barPx, ws.cols, barRows) })
-				if bar.valid {
-					kittyDelete(w, bar.id)
-				}
-				bar = next
+			kittyUpload(w, img, next.id)
+			guarded(false, func() { kittyPlaceAt(w, rows+1, next.id, 0, widthPx, barPx, ws.cols, barRows) })
+			if bar.valid {
+				kittyDelete(w, bar.id)
 			}
+			bar = next
 			width := max(0, int(math.Floor(end*scale/float64(cellW)))-col0)
 			// Rewriting the field walks the cursor along its row: keep that
 			// out of sight too.
