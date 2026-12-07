@@ -13,28 +13,43 @@
         "aarch64-darwin"
       ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
+      release = builtins.fromJSON (builtins.readFile ./prebuilt.json);
+      # Publishing the download must preserve the identity of the sources it was built from.
+      src = builtins.path {
+        name = "rexpad-source";
+        path = self.outPath;
+        filter = path: _: path != "${self.outPath}/prebuilt.json";
+      };
     in
     {
       packages = forAllSystems (
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          version = "0.1.0-unstable-${builtins.substring 0 8 self.lastModifiedDate}";
+          meta = {
+            description = "Live todo list for coding agents, drawn in a Rex pane";
+            homepage = "https://github.com/mathjiajia/rexpad";
+            license = pkgs.lib.licenses.mit;
+            mainProgram = "rexpad";
+          };
         in
         {
-          # go.mod requires go >= 1.27; the nixpkgs default is still 1.26, so
-          # override the builder's go rather than the package's.
-          rexpad = (pkgs.buildGoModule.override { go = pkgs.go_1_27; }) {
+          rexpad-source = (pkgs.buildGoModule.override { go = pkgs.go_1_27; }) {
             pname = "rexpad";
-            version = "0.1.0-unstable-${builtins.substring 0 8 self.lastModifiedDate}";
-            src = self;
+            inherit version src meta;
             vendorHash = "sha256-KQLcYktENU7fCsAH0RCp7zV1Y/YWkheRB05BNCA6F9s=";
-            meta = {
-              description = "Live todo list for coding agents, drawn in a Rex pane";
-              homepage = "https://github.com/almonk/rexpad";
-              license = pkgs.lib.licenses.mit;
-              mainProgram = "rexpad";
-            };
           };
+
+          rexpad =
+            if system == "aarch64-darwin" && (release.source or null) == builtins.baseNameOf src then
+              pkgs.fetchzip {
+                name = "rexpad-${version}";
+                inherit (release) url hash;
+                inherit meta;
+              }
+            else
+              self.packages.${system}.rexpad-source;
 
           default = self.packages.${system}.rexpad;
         }

@@ -28,7 +28,7 @@ what's left at a glance, without scrolling back through the transcript.
 - [Rex](https://superlogical.com) on macOS or Linux. The viewer works in
   any terminal that supports the kitty graphics protocol, but opening the pane
   automatically needs Rex.
-- Go 1.27 or later to build it.
+- Go 1.27 or later for source builds.
 - On macOS, builds with cgo use the font and fallback families configured in
   Rex. Missing glyphs are looked up in the configured families in order. The
   font-file overrides below still take precedence. Which files those families
@@ -39,26 +39,28 @@ what's left at a glance, without scrolling back through the transcript.
 
 ### 1. Install the binary
 
+On Apple Silicon, Nix downloads the binary built by GitHub Actions and verifies
+its hash. Install it in your profile and upgrade it when a new build is available.
+
 ```bash
-go install github.com/almonk/rexpad@latest
+nix profile add github:mathjiajia/rexpad
+nix profile upgrade --refresh rexpad
 ```
 
-This puts `rexpad` in `$(go env GOPATH)/bin` (usually `~/go/bin`). Make sure
-that directory is on your `PATH`.
+Use `nix run github:mathjiajia/rexpad` for a one-off run. Revisions awaiting
+publication and local source changes build from source. To request a source
+build explicitly, use `nix build github:mathjiajia/rexpad#rexpad-source`.
 
-Or with Nix:
-
-```bash
-nix run github:almonk/rexpad
-```
-
-Or build from a clone:
+To build this fork from a clone, run
 
 ```bash
-git clone https://github.com/almonk/rexpad
+git clone https://github.com/mathjiajia/rexpad
 cd rexpad
 make install   # builds ~/.local/bin/rexpad and links the skill (see below)
 ```
+
+You can also run `go install .` in the clone to install into Go's bin directory
+(usually `~/go/bin`).
 
 ### 2. Install the agent skill
 
