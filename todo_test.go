@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/zlib"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
@@ -18,6 +19,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/sfnt"
 )
 
 const sample = `# Investigate the crash
@@ -156,6 +161,48 @@ func TestListNameIsSafe(t *testing.T) {
 	}
 	if filepath.Dir(listPath(name)) != stateDir() {
 		t.Errorf("list escapes the state dir: %s", listPath(name))
+	}
+}
+
+func TestLargeFontCollection(t *testing.T) {
+	const count = 257
+	be := binary.BigEndian
+	data := make([]byte, 12+4*count)
+	copy(data, "ttcf")
+	be.PutUint32(data[4:], 0x00010000)
+	be.PutUint32(data[8:], count)
+	// TTC table offsets are relative to the file, so rebase the bundled
+	// fonts' tables when embedding them. Faces may share a directory.
+	addFont := func(ttf []byte) uint32 {
+		start := len(data)
+		data = append(data, ttf...)
+		for i := range int(be.Uint16(ttf[4:])) {
+			offset := data[start+12+16*i+8:]
+			be.PutUint32(offset, be.Uint32(offset)+uint32(start))
+		}
+		return uint32(start)
+	}
+	regular := addFont(goregular.TTF)
+	bold := addFont(gobold.TTF)
+	for i := range count - 1 {
+		be.PutUint32(data[12+4*i:], regular)
+	}
+	be.PutUint32(data[12+4*(count-1):], bold)
+	path := filepath.Join(t.TempDir(), "faces.ttc")
+	if err := os.WriteFile(path, data, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"GoRegular", "Go-Bold"} {
+		f := (fontFile{Path: path, Name: name}).open()
+		if f == nil {
+			t.Fatalf("could not open %s from %d faces", name, count)
+		}
+		if got, err := f.Name(nil, sfnt.NameIDPostScript); err != nil || got != name {
+			t.Fatalf("requested %s, got %q (%v)", name, got, err)
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, data) {
+		t.Fatal("backing collection changed", err)
 	}
 }
 

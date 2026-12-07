@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"image"
 	"os"
@@ -63,7 +64,9 @@ func (file fontFile) open() *opentype.Font {
 	if err != nil {
 		return nil
 	}
-	data, err := unix.Mmap(int(fd.Fd()), 0, int(info.Size()), unix.PROT_READ, unix.MAP_SHARED)
+	// Each weight gets a private view of the collection header. Glyph tables
+	// stay file-backed, even when regular and bold share a large collection.
+	data, err := unix.Mmap(int(fd.Fd()), 0, int(info.Size()), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_PRIVATE)
 	if err != nil {
 		return nil
 	}
@@ -78,17 +81,43 @@ func (file fontFile) parse(data []byte) *opentype.Font {
 	if f, err := opentype.Parse(data); err == nil {
 		return f
 	}
-	collection, err := opentype.ParseCollection(data)
-	if err != nil {
+	if collection, err := opentype.ParseCollection(data); err == nil {
+		return file.collectionFont(collection)
+	}
+	if len(data) < 12 || string(data[:4]) != "ttcf" {
 		return nil
 	}
+	count := binary.BigEndian.Uint32(data[8:])
+	if uint64(count) > uint64((len(data)-12)/4) {
+		return nil
+	}
+	// x/image caps the number of faces per TTC. Expose one offset at a time
+	// in the private header. All table offsets still address the original file.
+	offsets := data[12 : 12+4*int(count)]
+	binary.BigEndian.PutUint32(data[8:], 1)
+	for i := 0; i < len(offsets); i += 4 {
+		copy(data[12:16], offsets[i:i+4])
+		collection, err := opentype.ParseCollection(data)
+		if err != nil {
+			continue
+		}
+		if f := file.collectionFont(collection); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+func (file fontFile) collectionFont(collection *opentype.Collection) *opentype.Font {
 	for i := 0; i < collection.NumFonts(); i++ {
 		f, err := collection.Font(i)
 		if err != nil {
 			continue
 		}
-		name, _ := f.Name(nil, sfnt.NameIDPostScript)
-		if name == file.Name {
+		if file.Name == "" {
+			return f // a font-file override has no face name
+		}
+		if name, _ := f.Name(nil, sfnt.NameIDPostScript); name == file.Name {
 			return f
 		}
 	}
