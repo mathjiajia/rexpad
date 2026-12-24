@@ -221,14 +221,16 @@ values it started with, so run `hide` and then `show` to apply a change.
 
 - **State**: each list is a JSON file in `~/.local/state/rexpad`. Commands
   read it, change it, and write it back atomically.
-- **The viewer** (`rexpad view`) is what runs in the pane. It checks the file
-  every 150 ms and renders the whole list to one tall PNG at the pane's pixel
-  density, which it uploads once with the kitty graphics protocol. Scrolling
-  moves the placement's crop window over that image, so it costs a few bytes
-  per step rather than a new image. The placement is pinned to the pane's
-  columns and rows, so a client with different cell metrics (such as Rex on a
-  phone) scales it to fit instead of overflowing. New images are placed before
-  old ones are deleted, so updates don't flicker.
+- **The viewer** (`rexpad view`) is what runs in the pane. It watches that
+  folder, so a command's change shows up at once (on macOS and Linux;
+  elsewhere it checks the file every 150 ms). It renders the whole list to
+  one tall image at the pane's pixel density, which it uploads once with the
+  kitty graphics protocol. Scrolling moves the placement's crop window over
+  that image, so it costs a few bytes per step rather than a new image. The
+  placement is pinned to the pane's columns and rows, so a client with
+  different cell metrics (such as Rex on a phone) scales it to fit instead of
+  overflowing. New images are placed before old ones are deleted, so updates
+  don't flicker.
 - **Find**: rows fold away like an accordion. Only how open each row is
   eases; where the rows sit follows from that, so folding neighbors never
   overlap. Mid-fold, every frame is a new image the size of the view, about

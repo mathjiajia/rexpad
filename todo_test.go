@@ -1297,3 +1297,34 @@ func TestViewerSettingsCoverEveryEnvRead(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchDirSeesAListWritten(t *testing.T) {
+	dir := t.TempDir()
+	changes := watchDir(dir)
+	if changes == nil {
+		t.Skip("no way to watch a folder here")
+	}
+	select {
+	case <-changes:
+		t.Fatal("a change before anything changed")
+	case <-time.After(50 * time.Millisecond):
+	}
+	for round := range 3 {
+		l := &List{}
+		l.Groups = []Group{{Items: []Item{{Text: fmt.Sprint("item ", round)}}}}
+		if err := saveList(filepath.Join(dir, "plan.json"), l); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-changes:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("write %d went unnoticed", round)
+		}
+		// A write is a temporary file and a rename: let both be seen.
+		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-changes:
+		default:
+		}
+	}
+}

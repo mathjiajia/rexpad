@@ -249,6 +249,13 @@ func runView(name string, opt viewOptions) error {
 	}
 	path := listPath(name)
 	in, out := int(os.Stdin.Fd()), os.Stdout
+	// A command that writes the list shows up at once where the folder can
+	// be watched. The timer is for where it can't, and a net under the rest.
+	os.MkdirAll(stateDir(), 0o755)
+	changes, poll := watchDir(stateDir()), 150*time.Millisecond
+	if changes != nil {
+		poll = time.Second
+	}
 
 	if term.IsTerminal(in) {
 		old, err := term.MakeRaw(in)
@@ -1089,7 +1096,7 @@ func runView(name string, opt viewOptions) error {
 	}
 
 	draw(true)
-	tick := time.NewTicker(150 * time.Millisecond)
+	tick := time.NewTicker(poll)
 	defer tick.Stop()
 	defer stopAnim()
 	// Re-ask for colors often: switching Rex's theme sends no report (2031
@@ -1106,6 +1113,8 @@ func runView(name string, opt viewOptions) error {
 	for {
 		select {
 		case <-tick.C:
+			draw(false)
+		case <-changes:
 			draw(false)
 		case now := <-animC:
 			step(now)
