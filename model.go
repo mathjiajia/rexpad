@@ -182,6 +182,19 @@ func (l *List) find(id int) *Item {
 	return nil
 }
 
+// items finds the items with these IDs, all of them or an error.
+func (l *List) items(ids []int) ([]*Item, error) {
+	var out []*Item
+	for _, id := range ids {
+		it := l.find(id)
+		if it == nil {
+			return nil, fmt.Errorf("no item %d", id)
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
 func (l *List) remove(id int) bool {
 	for gi := range l.Groups {
 		items := l.Groups[gi].Items

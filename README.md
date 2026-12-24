@@ -233,12 +233,13 @@ values it started with, so run `hide` and then `show` to apply a change.
   don't flicker.
 - **Find**: rows fold away like an accordion. Only how open each row is
   eases; where the rows sit follows from that, so folding neighbors never
-  overlap. Mid-fold, every frame is a new image the size of the view, about
-  60 a second. Once the rows settle, the viewer goes back to one tall sheet.
+  overlap. Mid-fold, every frame is a new picture of the view, about 60 a
+  second, sent as strips a few rows tall, and only the strips that changed.
+  Once the rows settle, the viewer goes back to one tall sheet.
 - **Theme**: the viewer asks the terminal for its foreground, background, and
   blue (OSC 10, 11, and 4), and mixes the grays from those in the same
-  proportions as the light design. It asks again every 2 seconds and whenever
-  the terminal reports a color-scheme change.
+  proportions as the light design. It asks again four times a second and
+  whenever the terminal reports a color-scheme change.
 - **The pane**: `show` runs `rex split` beside `$REX_BLOCK` without taking
   focus, then sets the 70/30 ratio with `rex block move`, and remembers the
   pane so it doesn't open a second one.

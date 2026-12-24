@@ -92,8 +92,13 @@ func kittyPlaceAt(w *bufio.Writer, row, id, y, width, height, cols, rows int) {
 		cup, id, y, width, height, cols, rows)
 }
 
-func kittyDelete(w *bufio.Writer, id int) {
-	fmt.Fprintf(w, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id)
+// kittyDelete drops the images ids and their pixels; 0 is no image.
+func kittyDelete(w *bufio.Writer, ids ...int) {
+	for _, id := range ids {
+		if id != 0 {
+			fmt.Fprintf(w, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id)
+		}
+	}
 }
 
 // --- terminal input and colors -------------------------------------------
@@ -624,16 +629,11 @@ func runView(name string, opt viewOptions) error {
 			fmt.Fprint(w, "\x1b[?2026h")
 			for i, st := range todo {
 				kittyPlaceAt(w, st.row, ids[i], 0, widthPx, st.h, ws.cols, st.rows)
-				if old := strips.ids[st.k]; old != 0 {
-					kittyDelete(w, old)
-				}
+				kittyDelete(w, strips.ids[st.k])
 				strips.ids[st.k], strips.pix[st.k] = ids[i], st.px
 			}
-			for _, id := range append(strips.stale, bands[:]...) {
-				if id != 0 {
-					kittyDelete(w, id)
-				}
-			}
+			kittyDelete(w, strips.stale...)
+			kittyDelete(w, bands[:]...)
 			strips.stale, bands, shownKey = nil, [2]int{}, ""
 			if cur.valid {
 				kittyDelete(w, cur.id)
@@ -700,11 +700,7 @@ func runView(name string, opt viewOptions) error {
 						kittyPlace(w, cur.id, sy, widthPx, viewPx, ws.cols, rows)
 					}
 					// Then drop what that replaced, so nothing flashes.
-					for _, id := range old {
-						if id != 0 {
-							kittyDelete(w, id)
-						}
-					}
+					kittyDelete(w, old...)
 				}
 				if fr == 0 && replaced == 0 && !leftovers && bands == [2]int{} {
 					guarded(true, place) // only the crop moved
@@ -781,9 +777,7 @@ func runView(name string, opt viewOptions) error {
 					for i, sp := range spots {
 						kittyPlaceCell(w, sp.row, sp.col, ids[i], sp.w*cellW, sp.h*cellH, sp.w, sp.h, 1)
 					}
-					for _, id := range dotIDs {
-						kittyDelete(w, id)
-					}
+					kittyDelete(w, dotIDs...)
 					fmt.Fprint(w, "\x1b[?2026l")
 				}
 				dotIDs = ids

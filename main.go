@@ -129,14 +129,11 @@ func run(args []string) error {
 			return err
 		}
 		return mutate(func(l *List) error {
-			for _, n := range ns {
-				it := l.find(n)
-				if it == nil {
-					return fmt.Errorf("no item %d", n)
-				}
+			items, err := l.items(ns)
+			for _, it := range items {
 				it.Status = st
 			}
-			return nil
+			return err
 		})
 	}
 
@@ -334,16 +331,15 @@ func run(args []string) error {
 			return errors.New("start needs an item ID")
 		}
 		return mutate(func(l *List) error {
-			for _, n := range ns {
-				if l.find(n) == nil {
-					return fmt.Errorf("no item %d", n)
-				}
+			items, err := l.items(ns)
+			if err != nil {
+				return err
 			}
 			if !*also {
 				l.restatus(StatusActive, StatusPending)
 			}
-			for _, n := range ns {
-				l.find(n).Status = StatusActive
+			for _, it := range items {
+				it.Status = StatusActive
 			}
 			return nil
 		})
@@ -392,11 +388,11 @@ func run(args []string) error {
 			return err
 		}
 		return mutate(func(l *List) error {
-			it := l.find(ns[0])
-			if it == nil {
-				return fmt.Errorf("no item %d", ns[0])
+			items, err := l.items(ns)
+			if err != nil {
+				return err
 			}
-			it.Text = strings.Join(args[1:], " ")
+			items[0].Text = strings.Join(args[1:], " ")
 			return nil
 		})
 
