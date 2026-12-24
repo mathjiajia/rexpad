@@ -1,7 +1,7 @@
 {
   description = "Live todo list for coding agents, drawn in a Rex pane";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
     { self, nixpkgs }:
@@ -38,7 +38,7 @@
           rexpad-source = (pkgs.buildGoModule.override { go = pkgs.go_1_27; }) {
             pname = "rexpad";
             inherit version src meta;
-            vendorHash = "sha256-KQLcYktENU7fCsAH0RCp7zV1Y/YWkheRB05BNCA6F9s=";
+            vendorHash = "sha256-zmmMUT6b6WN2U/A8XtXWdt0wm3HpagSZI0vHp00Fbu0=";
           };
 
           rexpad =
